@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ClearMark 清印 · 本地图片去水印</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root{
+    --bg:#f2f2f7; --surface:rgba(255,255,255,.72); --surface-2:rgba(255,255,255,.55);
+    --border:rgba(255,255,255,.7); --border-2:rgba(0,0,0,.06);
+    --text:#1c1c1e; --text-2:#6e6e73; --accent:#0071e3; --accent-h:#0077ed;
+    --danger:#ff3b30; --success:#34c759; --shadow:0 8px 32px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04);
+    --glass-blur:blur(24px) saturate(180%);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#000; --surface:rgba(28,28,30,.72); --surface-2:rgba(44,44,46,.55);
+      --border:rgba(255,255,255,.12); --border-2:rgba(255,255,255,.08);
+      --text:#f5f5f7; --text-2:#98989d; --accent:#0a84ff; --accent-h:#409cff;
+      --shadow:0 8px 32px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.3);
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Helvetica Neue",sans-serif;
+    background:var(--bg); color:var(--text); min-height:100vh;
+    -webkit-font-smoothing:antialiased; transition:background .3s,color .3s;
+  }
+  .glass{
+    background:var(--surface); backdrop-filter:var(--glass-blur); -webkit-backdrop-filter:var(--glass-blur);
+    border:1px solid var(--border); box-shadow:var(--shadow); border-radius:20px;
+  }
+  .glass-inset{
+    background:var(--surface-2); border:1px solid var(--border-2); border-radius:14px;
+  }
+  .btn{
+    border:none; border-radius:12px; padding:10px 18px; font-size:14px; font-weight:600;
+    cursor:pointer; transition:all .18s; display:inline-flex; align-items:center; gap:8px;
+    font-family:inherit;
+  }
+  .btn-primary{background:var(--accent); color:#fff}
+  .btn-primary:hover{background:var(--accent-h); transform:translateY(-1px)}
+  .btn-primary:disabled{opacity:.45; cursor:not-allowed; transform:none}
+  .btn-ghost{background:var(--surface-2); color:var(--text); border:1px solid var(--border-2)}
+  .btn-ghost:hover{background:var(--border)}
+  .btn-sm{padding:6px 12px; font-size:12px; border-radius:9px}
+  .chip{
+    display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:999px;
+    font-size:12px; font-weight:600; background:var(--surface-2); border:1px solid var(--border-2);
+  }
+  .badge{font-size:11px; font-weight:700; padding:4px 10px; border-radius:999px; letter-spacing:.3px}
+  .badge-free{background:rgba(142,142,147,.18); color:var(--text-2)}
+  .badge-basic{background:rgba(0,113,227,.15); color:var(--accent)}
+  .badge-premium{background:linear-gradient(135deg,#ff9f0a,#ff375f); color:#fff}
+  .dropzone{
+    border:2px dashed var(--border-2); border-radius:18px; transition:all .2s; cursor:pointer;
+  }
+  .dropzone.drag{border-color:var(--accent); background:rgba(0,113,227,.06)}
+  .canvas-wrap{position:relative; display:inline-block; max-width:100%; border-radius:12px; overflow:hidden; background:#000}
+  #canvas{display:block; max-width:100%; max-height:56vh; touch-action:none}
+  .sel-box{position:absolute; border:2px solid #0a84ff; background:rgba(10,132,255,.18);
+    border-radius:4px; pointer-events:none; box-shadow:0 0 0 1px rgba(255,255,255,.5) inset}
+  .sel-label{position:absolute; top:-22px; left:0; background:#0a84ff; color:#fff; font-size:11px;
+    padding:2px 8px; border-radius:6px; white-space:nowrap; font-weight:600}
+  .compare{position:relative; display:inline-block; max-width:100%; border-radius:12px; overflow:hidden}
+  .compare img{display:block; max-width:100%; max-height:52vh}
+  .compare .after{position:absolute; inset:0; width:50%; overflow:hidden; border-right:2px solid #fff}
+  .compare .after img{max-width:none; height:100%}
+  .handle{position:absolute; top:0; bottom:0; width:2px; background:#fff; cursor:ew-resize; z-index:5}
+  .handle::after{content:'⇔'; position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    background:#fff; color:#333; width:32px; height:32px; border-radius:50%; display:grid; place-items:center;
+    font-size:16px; box-shadow:0 2px 8px rgba(0,0,0,.3)}
+  .progress-item{padding:8px 12px; border-radius:10px; background:var(--surface-2); font-size:12px}
+  .spinner{width:16px;height:16px;border:2px solid var(--border-2);border-top-color:var(--accent);
+    border-radius:50%;animation:spin .7s linear infinite;display:inline-block}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .toast{position:fixed; bottom:28px; left:50%; transform:translateX(-50%) translateY(20px);
+    opacity:0; transition:all .3s; z-index:100; padding:12px 22px; border-radius:14px;
+    font-size:14px; font-weight:600; pointer-events:none}
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+  .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.4);backdrop-filter:blur(8px);
+    display:none;align-items:center;justify-content:center;z-index:80;padding:20px}
+  .modal-backdrop.show{display:flex}
+  input,select{font-family:inherit}
+  .field{width:100%; padding:10px 14px; border-radius:10px; border:1px solid var(--border-2);
+    background:var(--surface-2); color:var(--text); font-size:14px; outline:none}
+  .field:focus{border-color:var(--accent)}
+  .tpl-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;
+    background:var(--surface-2);border:1px solid var(--border-2);font-size:13px}
+  .tpl-item.active{border-color:var(--accent);background:rgba(0,113,227,.08)}
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-thumb{background:var(--border-2);border-radius:8px}
+  /* 文件 chip 的移除按钮：常驻显示，不依赖 hover —— 触屏设备同样可见可点 */
+  .chip-file{padding-right:5px}
+  .chip-del{margin-left:6px;width:16px;height:16px;padding:0;border:0;border-radius:50%;
+    display:inline-flex;align-items:center;justify-content:center;
+    background:rgba(0,0,0,.10);color:var(--text-2);font-size:12px;line-height:1;
+    cursor:pointer;vertical-align:middle}
+  .chip-del:hover{background:var(--danger);color:#fff}
+</style>
+</head>
+<body>
+<div class="max-w-6xl mx-auto px-5 py-8">
+
+  <!-- 顶部栏 -->
+  <div class="flex items-center justify-between mb-8">
+    <div class="flex items-center gap-3">
+      <div class="w-11 h-11 rounded-[13px] flex items-center justify-center text-white text-xl font-bold"
+           style="background:linear-gradient(135deg,#0a84ff,#0055d4);box-shadow:0 4px 14px rgba(10,132,255,.35)">C</div>
+      <div>
+        <h1 class="text-xl font-bold tracking-tight">ClearMark <span class="font-normal text-[15px]" style="color:var(--text-2)">清印</span></h1>
+        <p class="text-[11px]" style="color:var(--text-2)">本地离线 · 图片零上传 · 商品图去水印</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button class="btn btn-ghost btn-sm" onclick="openLicense()">🔑 激活</button>
+      <span id="planBadge" class="badge badge-free">免费版</span>
+    </div>
+  </div>
+
+  <!-- 隐私横幅 -->
+  <div class="glass px-5 py-3 mb-6 flex items-center gap-3 text-[13px]" style="color:var(--text-2)">
+    <span class="text-lg">🔒</span>
+    <span><b style="color:var(--text)">全程本地推理</b>，图片不上传、不经过任何服务器；断网可正常使用。</span>
+    <span id="modelStatus" class="ml-auto chip">模型检测中…</span>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+
+    <!-- 左侧：控制区 -->
+    <div class="lg:col-span-2 flex flex-col gap-5">
+
+      <!-- 上传 -->
+      <section class="glass p-5">
+        <h2 class="text-sm font-bold mb-3">① 添加图片</h2>
+        <div id="dropzone" class="dropzone p-6 text-center">
+          <div class="text-3xl mb-2">🖼️</div>
+          <p class="text-sm font-semibold">拖入图片，或点击选择</p>
+          <p class="text-[11px] mt-1" style="color:var(--text-2)">JPG / PNG / WEBP · 单张≤10MB · 可多选</p>
+          <input type="file" id="fileInput" accept=".jpg,.jpeg,.png,.webp" multiple hidden>
+        </div>
+        <div id="fileList" class="mt-3 flex flex-wrap gap-1.5"></div>
+      </section>
+
+      <!-- 框选 -->
+      <section class="glass p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold">② 框选水印</h2>
+          <button class="btn btn-ghost btn-sm" onclick="undoRegion()">↩ 撤销</button>
+        </div>
+        <div id="canvasArea" class="glass-inset p-3 text-center text-[13px]" style="color:var(--text-2)">
+          先添加一张图片，然后在图上拖动框选水印区域
+        </div>
+        <div class="mt-3 grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] font-semibold" style="color:var(--text-2)">坐标模式</label>
+            <select id="coordMode" class="field mt-1" onchange="onCoordModeChange()">
+              <option value="normalized">归一化（批量不同尺寸）</option>
+              <option value="absolute">绝对像素（尺寸一致）</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold" style="color:var(--text-2)">多区域修复 <span class="badge badge-premium" style="font-size:9px">高级</span></label>
+            <select id="multiRegion" class="field mt-1" disabled>
+              <option value="single">单区域</option>
+              <option value="multi">多区域（高级版）</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 坐标模板 -->
+        <div class="mt-4">
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-[11px] font-semibold" style="color:var(--text-2)">坐标模板</label>
+            <button class="btn btn-ghost btn-sm" onclick="saveTemplate()">＋ 存为模板</button>
+          </div>
+          <div id="templateList" class="flex flex-col gap-1.5"></div>
+        </div>
+      </section>
+
+      <!-- 输出设置 -->
+      <section class="glass p-5">
+        <h2 class="text-sm font-bold mb-3">③ 输出设置</h2>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] font-semibold" style="color:var(--text-2)">输出格式</label>
+            <select id="outFormat" class="field mt-1" onchange="syncQualityUI()">
+              <option value="AUTO" selected>跟随原图（推荐）</option>
+              <option value="JPG">JPG</option><option value="PNG">PNG</option><option value="WEBP">WEBP</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold" style="color:var(--text-2)">JPG 质量</label>
+            <div class="flex items-center gap-2 mt-2">
+              <input type="range" id="jpgQuality" min="70" max="95" value="85" class="flex-1" oninput="document.getElementById('qVal').textContent=this.value">
+              <span id="qVal" class="text-xs font-semibold w-7">85</span>
+            </div>
+          </div>
+        </div>
+        <p class="text-[11px] mt-2" style="color:var(--text-2)">默认「跟随原图」：JPG进JPG出、PNG进PNG出、WEBP进WEBP出，画质按原图保留。手动选格式时才用下面的质量滑杆。</p>
+      </section>
+    </div>
+
+    <!-- 右侧：处理与结果 -->
+    <div class="lg:col-span-3 flex flex-col gap-5">
+
+      <!-- 操作按钮 -->
+      <section class="glass p-5">
+        <div class="flex flex-wrap gap-2">
+          <button id="btnPreview" class="btn btn-primary" onclick="doPreview()" disabled>👁 先看这一张效果</button>
+          <button id="btnBatch" class="btn btn-primary" onclick="doBatch()" disabled>🚀 批量处理并下载</button>
+          <button id="btnFolder" class="btn btn-ghost" onclick="doFolder()">📁 文件夹写回 <span class="badge badge-premium" style="font-size:9px">高级</span></button>
+        </div>
+        <div id="actionHint" class="text-[12px] mt-3" style="color:var(--text-2)">上传图片并框选水印后即可处理</div>
+      </section>
+
+      <!-- 预览对比 -->
+      <section id="previewSection" class="glass p-5 hidden">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold">效果预览</h2>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px]" style="color:var(--text-2)">← 拖动滑块对比 →</span>
+            <button id="btnSave" class="btn btn-primary btn-sm" onclick="saveCurrent()">💾 保存这张</button>
+          </div>
+        </div>
+        <div id="compareBox" class="compare"></div>
+      </section>
+
+      <!-- 批量进度 -->
+      <section id="progressSection" class="glass p-5 hidden">
+        <h2 class="text-sm font-bold mb-3">批量进度</h2>
+        <div id="progressSummary" class="flex gap-2 flex-wrap mb-3"></div>
+        <div id="progressList" class="flex flex-col gap-1.5 max-h-64 overflow-auto"></div>
+      </section>
+
+      <!-- 空状态 -->
+      <section id="emptyState" class="glass p-10 text-center" style="color:var(--text-2)">
+        <div class="text-5xl mb-3 opacity-60">✨</div>
+        <p class="text-sm">处理结果会显示在这里</p>
+      </section>
+    </div>
+  </div>
+
+  <footer class="text-center text-[11px] mt-10" style="color:var(--text-2)">
+    ClearMark 清印 · 本地离线图片去水印 · 隐私优先
+  </footer>
+</div>
+
+<!-- 激活弹窗 -->
+<div id="licenseModal" class="modal-backdrop">
+  <div class="glass p-7 w-full max-w-md">
+    <div class="flex items-center justify-between mb-5">
+      <h2 class="text-lg font-bold">激活 ClearMark</h2>
+      <button class="text-xl leading-none" style="color:var(--text-2)" onclick="closeLicense()">×</button>
+    </div>
+    <div class="glass-inset p-4 mb-4">
+      <p class="text-[11px] mb-1" style="color:var(--text-2)">本机机器码（发给客服购买激活码）</p>
+      <p id="machineId" class="font-mono text-sm font-bold tracking-wider">加载中…</p>
+      <button class="btn btn-ghost btn-sm mt-2" onclick="copyMachineId()">📋 复制机器码</button>
+    </div>
+    <label class="text-[12px] font-semibold">激活码</label>
+    <input id="codeInput" class="field mt-1 uppercase" placeholder="输入激活码，如 SZH159635" autocomplete="off">
+    <button class="btn btn-primary w-full mt-4" onclick="doActivate()">立即激活</button>
+    <p class="text-[11px] mt-3 leading-relaxed" style="color:var(--text-2)">
+      免费版：每月30张 / 单次10张 / 仅JPG。<br>
+      基础版：¥159买断，全格式+文件夹写回。高级版：¥299买断，多区域+高级模型。
+    </p>
+  </div>
+</div>
+
+<!-- 升级提示弹窗 -->
+<div id="upgradeModal" class="modal-backdrop">
+  <div class="glass p-7 w-full max-w-sm text-center">
+    <div class="text-4xl mb-3">💎</div>
+    <h2 id="upgradeTitle" class="text-lg font-bold mb-2">需要升级</h2>
+    <p id="upgradeMsg" class="text-sm mb-5" style="color:var(--text-2)">当前功能需要更高档位</p>
+    <div class="flex gap-2">
+      <button class="btn btn-ghost flex-1" onclick="closeUpgrade()">稍后</button>
+      <button class="btn btn-primary flex-1" onclick="closeUpgrade();openLicense()">去激活</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast glass"></div>
+
+<script>
+/* ============================ 状态 ============================ */
+const state = {
+  files: [],            // {name, bytes:ArrayBuffer, dataUrl}
+  activeImage: null,    // 当前框选的图片 index
+  regions: [],          // [{x,y,w,h}] 归一化或绝对，取决于 coordMode
+  templates: [],        // [{id,name,coordMode,regions}]
+  status: null,         // 后端授权状态
+  lastResult: null,     // {blob,ext,name} 单张预览结果，供「保存这张」按原格式落盘
+};
+
+const $ = id => document.getElementById(id);
+// 输出格式=AUTO(跟随原图)时，质量滑杆无意义，置灰并按原图保留。
+function syncQualityUI(){
+  const auto = $('outFormat').value === 'AUTO';
+  const slider = $('jpgQuality');
+  if(!slider) return;
+  slider.disabled = auto;
+  slider.style.opacity = auto ? '0.4' : '1';
+  $('qVal').textContent = auto ? '原图' : slider.value;
+}
+function toast(msg, ok=true){
+  const t=$('toast'); t.textContent=msg;
+  t.style.color = ok ? 'var(--text)' : '#ff3b30';
+  t.classList.add('show'); clearTimeout(t._timer);
+  t._timer=setTimeout(()=>t.classList.remove('show'), 2600);
+}
+
+/* ============================ 初始化 ============================ */
+async function init(){
+  loadTemplates();
+  renderTemplates();
+  syncQualityUI();
+  try{
+    const h=await fetch('/api/health').then(r=>r.json());
+    state.status=h.license;
+    updatePlanBadge();
+    const ms=h.model;
+    $('modelStatus').textContent = ms.loaded ? '模型已就绪' : (ms.failed ? '模型异常' : '模型待加载');
+    const isP = h.license.plan==='premium';
+    $('multiRegion').disabled = !isP;
+  }catch(e){ toast('后端未连接', false); }
+  // 机器码
+  try{
+    const s=await fetch('/api/license/status').then(r=>r.json());
+    $('machineId').textContent = s.machine_id;
+  }catch(e){}
+}
+
+function updatePlanBadge(){
+  const plan = state.status?.plan || 'free';
+  const b=$('planBadge');
+  const map={free:['免费版','badge-free'],basic:['基础版','badge-basic'],premium:['高级版','badge-premium']};
+  const [name,cls]=map[plan]||map.free;
+  b.textContent=name; b.className='badge '+cls;
+}
+
+/* ============================ 上传 ============================ */
+const dz=$('dropzone'), fi=$('fileInput');
+dz.onclick=()=>fi.click();
+dz.ondragover=e=>{e.preventDefault();dz.classList.add('drag')};
+dz.ondragleave=()=>dz.classList.remove('drag');
+dz.ondrop=e=>{e.preventDefault();dz.classList.remove('drag');addFiles(e.dataTransfer.files)};
+fi.onchange=e=>addFiles(e.target.files);
+
+async function addFiles(fileList){
+  let added=0;
+  for(const f of fileList){
+    const ext=('.'+(f.name.split('.').pop()||'')).toLowerCase();
+    if(!['.jpg','.jpeg','.png','.webp'].includes(ext)){toast('跳过不支持的格式: '+f.name,false);continue}
+    if(f.size>10*1024*1024){toast('超过10MB: '+f.name,false);continue}
+    const buf=await f.arrayBuffer();
+    const blob=new Blob([buf],{type:f.type||'image/jpeg'});
+    state.files.push({name:f.name, bytes:buf, dataUrl:URL.createObjectURL(blob)});
+    added++;
+  }
+  if(added){
+    if(state.activeImage===null) state.activeImage=0;
+    renderFileList(); renderCanvas(); updateActions();
+    toast(`已添加 ${added} 张图片`);
+  }
+}
+
+function renderFileList(){
+  $('fileList').innerHTML = state.files.map((f,i)=>
+    `<span class="chip chip-file" style="${i===state.activeImage?'border-color:var(--accent);background:rgba(0,113,227,.1)':''}"
+      onclick="selectImage(${i})">${f.name.slice(0,14)}<button class="chip-del" type="button"
+      title="移除这张" aria-label="移除这张"
+      onclick="event.stopPropagation();removeFile(${i})">×</button></span>`
+  ).join('');
+}
+
+function removeFile(i){
+  if(i<0 || i>=state.files.length) return;
+  try{URL.revokeObjectURL(state.files[i].dataUrl)}catch(e){}
+  state.files.splice(i,1);
+  state.regions=[];
+  state.lastResult=null;
+  $('previewSection').classList.add('hidden');
+  if(state.files.length===0){
+    state.activeImage=null;
+    $('emptyState').classList.remove('hidden');
+  }else{
+    if(state.activeImage===null || state.activeImage>=state.files.length)
+      state.activeImage=state.files.length-1;
+    else if(i<state.activeImage) state.activeImage--;
+  }
+  renderFileList(); renderCanvas(); updateActions();
+  toast('已移除 1 张');
+}
+
+function selectImage(i){
+  state.activeImage=i; state.regions=[];
+  renderFileList(); renderCanvas(); updateActions();
+}
+
+function updateActions(){
+  const ready = state.files.length>0;
+  $('btnPreview').disabled=!ready;
+  $('btnBatch').disabled=!ready;
+  $('actionHint').textContent = ready
+    ? `已选 ${state.files.length} 张 · 框选水印后处理（未框选则默认整图，不推荐）`
+    : '上传图片并框选水印后即可处理';
+}
+
+/* ============================ 画布框选 ============================ */
+let dragState=null;
+function renderCanvas(){
+  const area=$('canvasArea');
+  if(state.activeImage===null || !state.files[state.activeImage]){
+    area.innerHTML='先添加一张图片，然后在图上拖动框选水印区域';
+    area.className='glass-inset p-3 text-center text-[13px]';
+    area.style.color='var(--text-2)'; return;
+  }
+  area.className='glass-inset p-3';
+  const url=state.files[state.activeImage].dataUrl;
+  area.innerHTML=`<div class="canvas-wrap" id="canvasWrap"><img id="canvas" src="${url}" draggable="false"><div id="selOverlay"></div></div>`;
+  const img=$('canvas');
+  img.onload=()=>{ img._natural={w:img.naturalWidth,h:img.naturalHeight}; drawRegions(); };
+  // 鼠标/触摸框选
+  const wrap=$('canvasWrap');
+  wrap.addEventListener('pointerdown', onPointerDown);
+  wrap.addEventListener('pointermove', onPointerMove);
+  wrap.addEventListener('pointerup', onPointerUp);
+}
+
+function eventToNorm(e){
+  const img=$('canvas'), wrap=e.currentTarget.getBoundingClientRect();
+  const dispW=img.getBoundingClientRect().width, dispH=img.getBoundingClientRect().height;
+  const x=(e.clientX-wrap.left)/dispW, y=(e.clientY-wrap.top)/dispH;
+  return {x:Math.max(0,Math.min(1,x)), y:Math.max(0,Math.min(1,y))};
+}
+
+function onPointerDown(e){
+  if(e.target.closest('.sel-box')) return;
+  const p=eventToNorm(e);
+  dragState={start:p, current:p};
+  e.currentTarget.setPointerCapture(e.pointerId);
+}
+function onPointerMove(e){
+  if(!dragState) return;
+  dragState.current=eventToNorm(e);
+  drawRegions(dragState);
+}
+function onPointerUp(e){
+  if(!dragState) return;
+  const a=dragState.start,b=dragState.current;
+  const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y);
+  const w=Math.abs(b.x-a.x),h=Math.abs(b.y-a.y);
+  if(w>0.01 && h>0.01){
+    if($('coordMode').value==='absolute'){
+      const nw=$('canvas')._natural;
+      state.regions=[{x:Math.round(x*nw.w),y:Math.round(y*nw.h),w:Math.round(w*nw.w),h:Math.round(h*nw.h)}];
+    }else{
+      state.regions=[{x,y,w,h}];
+    }
+    toast('已框选水印区域');
+  }
+  dragState=null; drawRegions();
+}
+
+function drawRegions(temp){
+  const overlay=$('selOverlay'); if(!overlay) return;
+  const img=$('canvas'); if(!img||!img._natural) return;
+  const r=img.getBoundingClientRect();
+  const wrap=$('canvasWrap').getBoundingClientRect();
+  const offX=r.left-wrap.left, offY=r.top-wrap.top;
+  const regions = temp ? [{
+    x:Math.min(temp.start.x,temp.current.x), y:Math.min(temp.start.y,temp.current.y),
+    w:Math.abs(temp.current.x-temp.start.x), h:Math.abs(temp.current.y-temp.start.y)
+  }] : state.regions.map(reg=>{
+    if($('coordMode').value==='absolute'){
+      const nw=img._natural;
+      return {x:reg.x/nw.w,y:reg.y/nw.h,w:reg.w/nw.w,h:reg.h/nw.h};
+    }
+    return reg;
+  });
+  overlay.innerHTML=regions.map(reg=>{
+    const l=offX+reg.x*r.width, t=offY+reg.y*r.height, w=reg.w*r.width,h=reg.h*r.height;
+    const pct=(reg.w*100).toFixed(0)+'%×'+(reg.h*100).toFixed(0)+'%';
+    return `<div class="sel-box" style="left:${l}px;top:${t}px;width:${w}px;height:${h}px"><span class="sel-label">${pct}</span></div>`;
+  }).join('');
+}
+
+function undoRegion(){ state.regions=[]; drawRegions(); toast('已撤销框选'); }
+
+function onCoordModeChange(){
+  // 切换坐标模式时转换已有区域
+  if(!$('canvas')||!$('canvas')._natural) return;
+  const nw=$('canvas')._natural, mode=$('coordMode').value;
+  state.regions=state.regions.map(reg=>{
+    if(mode==='absolute' && reg.x<=1 && reg.w<=1)
+      return {x:Math.round(reg.x*nw.w),y:Math.round(reg.y*nw.h),w:Math.round(reg.w*nw.w),h:Math.round(reg.h*nw.h)};
+    if(mode==='normalized' && reg.x>1)
+      return {x:reg.x/nw.w,y:reg.y/nw.h,w:reg.w/nw.w,h:reg.h/nw.h};
+    return reg;
+  });
+  drawRegions();
+}
+
+/* ============================ 模板 ============================ */
+function loadTemplates(){
+  try{ state.templates=JSON.parse(localStorage.getItem('clearmark_templates')||'[]'); }catch(e){ state.templates=[]; }
+  if(!state.templates.length){
+    // 预置模板
+    state.templates=[
+      {id:'tpl_logo_br',name:'右下角 logo',coordMode:'normalized',regions:[{x:0.78,y:0.82,w:0.2,h:0.16}]},
+      {id:'tpl_text_bl',name:'左下角文字',coordMode:'normalized',regions:[{x:0.02,y:0.85,w:0.35,h:0.13}]},
+    ];
+    saveTemplates();
+  }
+}
+function saveTemplates(){ localStorage.setItem('clearmark_templates',JSON.stringify(state.templates)); }
+function renderTemplates(){
+  $('templateList').innerHTML=state.templates.map(t=>{
+    const active=JSON.stringify(t.regions)===JSON.stringify(state.regions)&&t.coordMode===$('coordMode').value;
+    return `<div class="tpl-item ${active?'active':''}">
+      <span style="flex:1;cursor:pointer" onclick="applyTemplate('${t.id}')">📐 ${t.name}</span>
+      <button class="btn btn-ghost btn-sm" onclick="renameTemplate('${t.id}')">✎</button>
+      <button class="btn btn-ghost btn-sm" onclick="deleteTemplate('${t.id}')">🗑</button>
+    </div>`;
+  }).join('');
+}
+function applyTemplate(id){
+  const t=state.templates.find(x=>x.id===id); if(!t) return;
+  $('coordMode').value=t.coordMode;
+  state.regions=JSON.parse(JSON.stringify(t.regions));
+  drawRegions(); renderTemplates(); toast('已应用模板: '+t.name);
+}
+function saveTemplate(){
+  if(!state.regions.length){toast('请先框选水印区域',false);return}
+  const name=prompt('模板名称：','我的水印 '+(state.templates.length+1));
+  if(!name) return;
+  state.templates.push({id:'tpl_'+Date.now(),name,coordMode:$('coordMode').value,regions:JSON.parse(JSON.stringify(state.regions))});
+  saveTemplates(); renderTemplates(); toast('模板已保存');
+}
+function renameTemplate(id){
+  const t=state.templates.find(x=>x.id===id); if(!t)return;
+  const name=prompt('重命名模板：',t.name); if(!name)return;
+  t.name=name; saveTemplates(); renderTemplates();
+}
+function deleteTemplate(id){
+  state.templates=state.templates.filter(x=>x.id!==id); saveTemplates(); renderTemplates(); toast('模板已删除');
+}
+
+/* ============================ 处理请求 ============================ */
+function buildForm(extra={}){
+  const fd=new FormData();
+  fd.append('regions',JSON.stringify(state.regions));
+  fd.append('coordMode',$('coordMode').value);
+  fd.append('outputFormat',$('outFormat').value);
+  fd.append('jpgQuality',$('jpgQuality').value);
+  for(const [k,v] of Object.entries(extra)) fd.append(k,v);
+  return fd;
+}
+
+async function handleUpgrade(resp){
+  if(resp.status===402){
+    const d=await resp.json().catch(()=>({}));
+    $('upgradeMsg').textContent=d.error||'当前功能需要更高档位';
+    $('upgradeModal').classList.add('show');
+    return true;
+  }
+  return false;
+}
+
+async function doPreview(){
+  if(state.activeImage===null) return;
+  const btn=$('btnPreview'); btn.disabled=true; btn.innerHTML='<span class="spinner"></span> 处理中…';
+  try{
+    const fd=buildForm();
+    fd.append('file',new Blob([state.files[state.activeImage].bytes]),state.files[state.activeImage].name);
+    const resp=await fetch('/api/preview',{method:'POST',body:fd});
+    if(await handleUpgrade(resp)) return;
+    if(!resp.ok){ const d=await resp.json().catch(()=>({})); throw new Error(d.error||'处理失败'); }
+    const blob=await resp.blob();
+    // 后端按原图真实格式返回，并给出实际扩展名；文件名跟着它走，不再写死 .png
+    const ext=(resp.headers.get('X-Result-Ext')||'.png').toLowerCase();
+    state.lastResult={blob, ext, name:state.files[state.activeImage].name};
+    $('btnSave').textContent=`💾 保存这张（${ext}）`;
+    showCompare(state.files[state.activeImage].dataUrl, URL.createObjectURL(blob));
+    $('emptyState').classList.add('hidden');
+    $('previewSection').classList.remove('hidden');
+    toast('预览生成成功');
+  }catch(e){ toast(e.message,false); }
+  finally{ btn.disabled=false; btn.textContent='👁 先看这一张效果'; }
+}
+
+function saveCurrent(){
+  const r=state.lastResult;
+  if(!r){ toast('请先生成预览',false); return; }
+  // 后缀取自后端 X-Result-Ext（AUTO 模式下＝原图格式），JPG 进 JPG 出。
+  const base=r.name.replace(/\.[^.]+$/,'');
+  const url=URL.createObjectURL(r.blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=`${base}_去水印${r.ext||'.png'}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  toast('已保存：'+a.download);
+}
+
+function showCompare(before,after){
+  const box=$('compareBox');
+  box.innerHTML=`
+    <img src="${before}" alt="原图">
+    <div class="after" id="afterLayer"><img src="${after}" alt="结果"></div>
+    <div class="handle" id="cmpHandle"></div>`;
+  // 让 after 层的图片与原图显示同宽
+  const bImg=box.querySelector('img'), aImg=box.querySelector('.after img');
+  const sync=()=>{ aImg.style.width=bImg.getBoundingClientRect().width+'px'; aImg.style.height=bImg.getBoundingClientRect().height+'px'; };
+  if(bImg.complete) sync(); else bImg.onload=sync;
+  // 拖动滑块
+  const handle=$('cmpHandle'), afterLayer=$('afterLayer');
+  let dragging=false;
+  const move=e=>{
+    const r=box.getBoundingClientRect();
+    let pct=(e.clientX-r.left)/r.width; pct=Math.max(0,Math.min(1,pct));
+    afterLayer.style.width=(pct*100)+'%'; handle.style.left=(pct*100)+'%';
+    aImg.style.width=r.width+'px';
+  };
+  handle.onpointerdown=e=>{dragging=true;e.currentTarget.setPointerCapture(e.pointerId)};
+  box.onpointermove=e=>{if(dragging)move(e)};
+  box.onpointerup=()=>dragging=false;
+  box.onpointerdown=e=>{if(e.target===box||e.target.tagName==='IMG'){move(e)}};
+}
+
+async function doBatch(){
+  const btn=$('btnBatch'); btn.disabled=true; btn.innerHTML='<span class="spinner"></span> 批量处理中…';
+  $('progressSection').classList.remove('hidden');
+  $('progressList').innerHTML='';
+  $('progressSummary').innerHTML='<span class="chip"><span class="spinner"></span> 正在处理</span>';
+  try{
+    const fd=buildForm();
+    state.files.forEach(f=>fd.append('files',new Blob([f.bytes]),f.name));
+    const resp=await fetch('/api/batch',{method:'POST',body:fd});
+    if(await handleUpgrade(resp)) return;
+    if(!resp.ok){ const d=await resp.json().catch(()=>({})); throw new Error(d.error||'批量失败'); }
+    const processed=resp.headers.get('X-Processed')||state.files.length;
+    const failed=parseInt(resp.headers.get('X-Failed')||'0');
+    const failures=JSON.parse(resp.headers.get('X-Failures')||'[]');
+    $('progressSummary').innerHTML=
+      `<span class="chip" style="color:var(--success)">✓ 完成 ${processed}</span>`+
+      `<span class="chip">失败 ${failed}</span>`;
+    $('progressList').innerHTML=failures.map(f=>
+      `<div class="progress-item" style="color:var(--danger)">✗ ${f.filename}: ${f.reason}</div>`
+    ).join('') || '<div class="progress-item" style="color:var(--success)">全部处理成功</div>';
+    // 下载 ZIP
+    const blob=await resp.blob();
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a'); a.href=url; a.download='ClearMark-results.zip'; a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    $('emptyState').classList.add('hidden');
+    toast(`批量完成：成功 ${processed}，失败 ${failed}`);
+    refreshStatus();
+  }catch(e){ toast(e.message,false); }
+  finally{ btn.disabled=false; btn.textContent='🚀 批量处理并下载'; }
+}
+
+async function doFolder(){
+  // 文件夹写回：提示为付费功能，输入沙箱输出目录下的相对目录名
+  const dir=prompt('文件夹写回（高级版功能）\n\n请输入待处理目录名（位于 ClearMark/outputs 下，不递归子目录）：','batch1');
+  if(!dir) return;
+  try{
+    const fd=buildForm({directory:dir,mode:'skip'});
+    const resp=await fetch('/api/process_dir',{method:'POST',body:fd});
+    if(await handleUpgrade(resp)) return;
+    if(!resp.ok){const d=await resp.json().catch(()=>({}));throw new Error(d.error||'失败')}
+    const d=await resp.json();
+    toast(`写回完成：处理 ${d.processed} 张，失败 ${d.failures.length} 张`);
+  }catch(e){toast(e.message,false)}
+}
+
+/* ============================ 激活 ============================ */
+function openLicense(){ $('licenseModal').classList.add('show'); }
+function closeLicense(){ $('licenseModal').classList.remove('show'); }
+function closeUpgrade(){ $('upgradeModal').classList.remove('show'); }
+async function copyMachineId(){
+  const text=$('machineId').textContent;
+  try{await navigator.clipboard.writeText(text);toast('机器码已复制')}catch(e){toast('复制失败，请手动选择',false)}
+}
+async function doActivate(){
+  const code=$('codeInput').value.trim();
+  if(!code){toast('请输入激活码',false);return}
+  try{
+    const fd=new FormData(); fd.append('code',code);
+    const resp=await fetch('/api/license/activate',{method:'POST',body:fd});
+    const d=await resp.json();
+    if(!resp.ok){
+      if(resp.status===402||resp.status===403){toast(d.error||'激活失败',false);return}
+      throw new Error(d.error||'激活失败');
+    }
+    toast('✓ 激活成功：'+d.license.plan_name);
+    state.status=d.license; updatePlanBadge(); closeLicense(); refreshStatus();
+  }catch(e){toast(e.message,false)}
+}
+async function refreshStatus(){
+  try{
+    const s=await fetch('/api/license/status').then(r=>r.json());
+    state.status=s.license; updatePlanBadge();
+    const isP=s.license.plan==='premium'; $('multiRegion').disabled=!isP;
+  }catch(e){}
+}
+
+init();
+</script>
+</body>
+</html>
