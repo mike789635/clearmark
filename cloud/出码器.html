@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ClearMark 出码器 · 本地</title>
+<style>
+  :root{--bg:#f2f2f7;--surface:rgba(255,255,255,.75);--border:rgba(0,0,0,.06);--text:#1c1c1e;--text2:#6e6e73;--accent:#0071e3}
+  @media(prefers-color-scheme:dark){:root{--bg:#000;--surface:rgba(28,28,30,.8);--border:rgba(255,255,255,.1);--text:#f5f5f7;--text2:#98989d;--accent:#0a84ff}}
+  *{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC",sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding:40px 20px;-webkit-font-smoothing:antialiased}
+  .glass{background:var(--surface);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border:1px solid var(--border);box-shadow:0 8px 32px rgba(0,0,0,.1);border-radius:20px}
+  .wrap{max-width:640px;margin:0 auto}.p{padding:28px}
+  h1{font-size:22px;margin:0 0 4px}.sub{color:var(--text2);font-size:12px;margin:0 0 24px}
+  label{display:block;font-size:12px;font-weight:600;margin:16px 0 6px;color:var(--text2)}
+  select,input{width:100%;padding:11px 14px;border-radius:11px;border:1px solid var(--border);background:rgba(127,127,127,.08);color:var(--text);font-size:14px;outline:none;font-family:inherit}
+  select:focus,input:focus{border-color:var(--accent)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  button{width:100%;margin-top:24px;padding:13px;border:none;border-radius:12px;background:var(--accent);color:#fff;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
+  button:hover{filter:brightness(1.1)}
+  .result{margin-top:24px;padding:18px;border-radius:14px;background:rgba(52,199,89,.1);border:1px solid rgba(52,199,89,.3);display:none}
+  .result.show{display:block}
+  .code{font-family:ui-monospace,Menlo,monospace;font-size:26px;font-weight:700;letter-spacing:2px;text-align:center;margin:10px 0;user-select:all}
+  .cmd{font-family:ui-monospace,Menlo,monospace;font-size:11px;background:rgba(0,0,0,.15);padding:10px;border-radius:8px;word-break:break-all;margin-top:10px;color:var(--text2)}
+  .copy{padding:8px;font-size:12px;margin-top:8px}
+  .note{font-size:11px;color:var(--text2);line-height:1.7;margin-top:20px}
+  .warn{background:rgba(255,159,10,.12);border:1px solid rgba(255,159,10,.3);border-radius:12px;padding:12px;font-size:11px;line-height:1.6;margin-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="glass p">
+    <h1>🔑 ClearMark 出码器</h1>
+    <p class="sub">纯本地运行 · 不联网 · 生成规范激活码与写码命令</p>
+
+    <label>档位</label>
+    <select id="plan">
+      <option value="basic">基础版 basic — ¥159买断 / ¥39年</option>
+      <option value="premium">高级版 premium — ¥299买断 / ¥99年</option>
+      <option value="free">免费版 free — 测试用</option>
+    </select>
+
+    <div class="grid">
+      <div>
+        <label>有效期（天数，0=买断）</label>
+        <input id="days" type="number" value="0" min="0">
+      </div>
+      <div>
+        <label>类型</label>
+        <select id="offer">
+          <option value="buyout">买断制</option>
+          <option value="subscription">订阅（年/月）</option>
+        </select>
+      </div>
+    </div>
+
+    <label>批量生成数量</label>
+    <input id="count" type="number" value="1" min="1" max="100">
+
+    <button onclick="generate()">生成激活码</button>
+
+    <div class="result" id="result">
+      <div style="font-size:12px;color:var(--text2);text-align:center">生成的激活码（发给客户）</div>
+      <div class="code" id="codes"></div>
+      <button class="copy" onclick="copyCodes()">📋 复制全部激活码</button>
+      <div style="font-size:12px;color:var(--text2);margin-top:18px">在云端写入这些码（在 cloud/ 目录执行）</div>
+      <div class="cmd" id="commands"></div>
+      <button class="copy" onclick="copyCommands()">📋 复制全部写码命令</button>
+    </div>
+
+    <div class="warn">
+      ⚠️ 本工具只生成规范格式的激活码和对应的 <code>manage-code.sh put</code> 命令。
+      真正让码生效需：① 登录 wrangler ② 在 cloud/ 目录运行复制出的命令写入 KV。
+      码格式与云端 <code>code:&lt;码&gt;</code> 定义天然对齐，无需额外签名。
+    </div>
+
+    <p class="note">
+      激活码规范：8 位大写字母+数字，已避开易混字符 0/O、1/I。
+      前期收款走个人收款码手动发卡，本工具不接自动支付。<br>
+      预置示例码：<code>SZH159635</code>（premium，30天，subscription）。
+      高级版需额外登记机器码绑定，客户首次激活时自动绑定。
+    </p>
+  </div>
+</div>
+
+<script>
+// 避开易混字符 0/O、1/I、以及易混的 l
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function randomCode(len){
+  let s='';
+  const arr = new Uint32Array(len);
+  crypto.getRandomValues(arr);
+  for(let i=0;i<len;i++) s += ALPHABET[arr[i] % ALPHABET.length];
+  return s;
+}
+function generate(){
+  const plan=document.getElementById('plan').value;
+  const days=parseInt(document.getElementById('days').value||'0',10);
+  const offer=document.getElementById('offer').value;
+  const count=Math.max(1,Math.min(100,parseInt(document.getElementById('count').value||'1',10)));
+  const codes=[]; const cmds=[];
+  for(let i=0;i<count;i++){
+    const code=randomCode(8);
+    codes.push(code);
+    cmds.push(`bash manage-code.sh put ${code} ${plan} ${days} ${offer}`);
+  }
+  document.getElementById('codes').textContent=codes.join('\n');
+  document.getElementById('commands').textContent=cmds.join('\n');
+  document.getElementById('result').classList.add('show');
+}
+function copyCodes(){navigator.clipboard.writeText(document.getElementById('codes').textContent)}
+function copyCommands(){navigator.clipboard.writeText(document.getElementById('commands').textContent)}
+</script>
+</body>
+</html>
