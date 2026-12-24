@@ -1,0 +1,19 @@
+# 大文件 / 运行时
+runtime/
+models/
+*.pt
+
+# 运行产物
+outputs/
+tmp/
+logs/
+__pycache__/
+*.pyc
+
+# 本机授权与用量
+.license.json
+.usage.json
+
+# 系统
+.DS_Store
+Thumbs.db
