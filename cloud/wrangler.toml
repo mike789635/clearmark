@@ -1,0 +1,9 @@
+name = "clearmark-license"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# KV 命名空间：部署后把实际 id 填进来（wrangler kv namespace create CM_KV 会输出）
+[[kv_namespaces]]
+binding = "CM_KV"
+id = "REPLACE_WITH_YOUR_KV_ID"
+preview_id = "REPLACE_WITH_YOUR_PREVIEW_KV_ID"
